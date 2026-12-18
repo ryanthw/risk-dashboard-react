@@ -13,6 +13,7 @@ import {
   FileText,
   Layers,
   LogOut,
+  Network,
   TrendingUp,
   UserCog,
   Waves,
@@ -35,6 +36,7 @@ const nav = [
   { to: "/basis", label: "Basis Tracker", icon: Layers },
   { to: "/iv-surface", label: "IV Surface", icon: Waves },
   { to: "/reports", label: "Reports", icon: FileText },
+  { to: "/cluster", label: "Cluster", icon: Network },
 ];
 
 export function Sidebar() {
