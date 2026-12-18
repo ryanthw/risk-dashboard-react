@@ -1,5 +1,5 @@
 import { useLocation } from "react-router-dom";
-import { Plus, RefreshCw, Loader2 } from "lucide-react";
+import { Plus, RefreshCw, Loader2, Menu } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { AddTradeDialog } from "@/components/trades/AddTradeDialog";
@@ -26,7 +26,7 @@ const TITLES: Record<string, string> = {
   "/cluster": "Cluster",
 };
 
-export function TopBar() {
+export function TopBar({ onOpenNav }: { onOpenNav?: () => void }) {
   const { pathname } = useLocation();
   const { activePortfolioId } = usePortfolioStore();
   const { data: portfolios } = usePortfolios();
@@ -35,34 +35,47 @@ export function TopBar() {
   const { refresh, refreshing } = useRefreshMarketData(active, trades ?? []);
 
   return (
-    <header className="no-print sticky top-0 z-30 flex h-16 items-center justify-between border-b border-border bg-background/80 px-6 backdrop-blur">
+    <header className="no-print sticky top-0 z-30 flex h-16 items-center justify-between gap-2 border-b border-border bg-background/80 px-4 backdrop-blur md:px-6">
       <div className="flex min-w-0 items-center gap-3">
+        {onOpenNav && (
+          <Button
+            variant="ghost"
+            size="icon"
+            className="-ml-2 shrink-0 md:hidden"
+            onClick={onOpenNav}
+            aria-label="Open menu"
+            aria-controls="app-sidebar"
+          >
+            <Menu className="h-5 w-5" />
+          </Button>
+        )}
         <h1 className="truncate text-lg font-semibold tracking-tight">
           {TITLES[pathname] ?? "Dashboard"}
         </h1>
-        {active && <Badge variant="default">{active.name}</Badge>}
+        {active && <Badge variant="default" className="hidden shrink-0 sm:inline-flex">{active.name}</Badge>}
       </div>
 
-      <div className="flex items-center gap-2">
+      <div className="flex shrink-0 items-center gap-2">
         <Button
           variant="outline"
           size="sm"
           onClick={refresh}
           disabled={refreshing || !active}
+          aria-label="Refresh"
         >
           {refreshing ? (
             <Loader2 className="h-4 w-4 animate-spin" />
           ) : (
             <RefreshCw className="h-4 w-4" />
           )}
-          Refresh
+          <span className="hidden sm:inline">Refresh</span>
         </Button>
         {activePortfolioId && (
           <AddTradeDialog
             portfolioId={activePortfolioId}
             trigger={
-              <Button size="sm">
-                <Plus className="h-4 w-4" /> Add Trade
+              <Button size="sm" aria-label="Add Trade">
+                <Plus className="h-4 w-4" /> <span className="hidden sm:inline">Add Trade</span>
               </Button>
             }
           />
