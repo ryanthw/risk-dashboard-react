@@ -18,7 +18,7 @@ import type {
  * Shaped around Supabase: the browser never talks to the cluster and never holds a
  * cluster token (decision 4).
  *
- *   reads     → selects on the mirror tables in supabase/drafts/cluster.sql,
+ *   reads     → selects on the mirror tables in supabase/migrations/0013_cluster.sql,
  *               scoped to the owner by row-level security
  *   subscribe → Supabase Realtime on cluster_events (postgres_changes, INSERT)
  *   actions   → an insert into cluster_commands, which the coordinator watches and

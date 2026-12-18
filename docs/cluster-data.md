@@ -4,8 +4,8 @@ The **Cluster** page (`/cluster`) shows the home compute cluster: nodes, the job
 history, job detail with tasks and results, schedules and their runs, and a live event feed,
 with actions to cancel or approve a job, drain or resume a node, and run a schedule.
 
-**Today it runs on seeded demo data for every visitor, the owner included.** Nothing reads
-or writes the tables below yet; they are a draft (`supabase/drafts/cluster.sql`).
+**Today it runs on seeded demo data for every visitor, the owner included.** The tables
+below exist (`supabase/migrations/0013_cluster.sql`), but the page doesn't read them yet.
 
 This document covers the page's side only: what it reads and writes. How the cluster fills
 the tables is documented with the cluster, not here.
@@ -35,7 +35,7 @@ src/features/cluster/
   components/     Topology, NodeCard, Panels (KPIs, queue, node list), JobsTable,
                   JobDetail, Schedules, EventFeed, common (confirm dialog, badges)
 src/pages/Cluster.tsx
-supabase/drafts/cluster.sql   the tables and RLS below (not applied)
+supabase/migrations/0013_cluster.sql   the tables and RLS below
 ```
 
 ## The data interface
@@ -60,7 +60,7 @@ prefixes, so nothing on the page changes when the source does.
 
 ### Adding the live source
 
-1. Apply the schema (move `supabase/drafts/cluster.sql` into `supabase/migrations/`).
+1. ~~Apply the schema~~ (done: `0013_cluster.sql`).
 2. Write `src/features/cluster/live/supabaseSource.ts` implementing `ClusterSource` with the
    queries in the table above, `kind: "live"`.
 3. Fill in the seam in `select.ts`: if the signed-in user has a row in `cluster_owners`
@@ -69,7 +69,7 @@ prefixes, so nothing on the page changes when the source does.
 4. The "Demo data" badge and banner disappear on their own (`source.kind === "live"`).
    Query keys already include the source kind, so demo and live caches never mix.
 
-## Tables (draft)
+## Tables
 
 All in `public`, all with RLS enabled. Checked in a local Postgres 17 with Supabase-like
 stubs: the owner reads everything and can insert a pending command; a signed-in non-owner

@@ -1,10 +1,8 @@
 -- =====================================================================================
--- DRAFT: the cluster page's live data (cluster → Supabase → this dashboard).
+-- The cluster page's live data (cluster → Supabase → this dashboard).
 --
--- NOT A MIGRATION YET. It lives in supabase/drafts/ so that no `supabase db push` picks it
--- up by accident. Nothing reads these tables today: the page runs on seeded demo data
--- (src/features/cluster/demo). When it is approved, `git mv` it to
--- supabase/migrations/00NN_cluster.sql. The page's side: docs/cluster-data.md.
+-- Until the page's live source lands, nothing reads these tables: the page runs on seeded
+-- demo data (src/features/cluster/demo). The page's side: docs/cluster-data.md.
 --
 -- Shape of the flow:
 --
