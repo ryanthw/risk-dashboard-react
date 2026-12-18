@@ -13,3 +13,13 @@ export function LiveRowSlot(props: ComponentProps<typeof LiveRowImpl>) {
     </Suspense>
   );
 }
+
+const LiveEquityImpl = lazy(() => import("./ui/LiveEquity"));
+
+export function LiveEquitySlot(props: ComponentProps<typeof LiveEquityImpl>) {
+  return (
+    <Suspense fallback={<div className="skeleton w-full rounded-lg" style={{ height: (props.height ?? 340) + 40 }} />}>
+      <LiveEquityImpl {...props} />
+    </Suspense>
+  );
+}
