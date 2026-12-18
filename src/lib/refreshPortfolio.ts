@@ -11,6 +11,7 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import { deriveTradeMetrics } from "@/engine/trade";
 import { snapshotMetrics, type Position, type SnapshotMetrics } from "@/engine/portfolio";
 import type { IvSource, MarketQuote, Portfolio, Trade, TradeType } from "@/types";
+import type { LiveTier } from "@/live/refreshTier";
 
 /**
  * A quote further than this from the stored price is treated as bad data
@@ -38,6 +39,19 @@ export interface RefreshReport {
   metrics: SnapshotMetrics | null;
   /** How the option book's implied vol resolved this run. */
   iv: IvReport;
+  /** The live tier's share of the run; null when it didn't run (not the owner, or not fresh). */
+  live: LiveReport | null;
+}
+
+export interface LiveReport {
+  /** Tickers priced from the stream. */
+  prices: number;
+  /** Positions whose IV came from the stream. */
+  ivs: number;
+  /** Tickers priced by the quote API. */
+  quoteApi: number;
+  /** Streamed values the guards dropped (each then fell through to the next tier). */
+  dropped: { ticker: string; what: "price" | "IV"; reason: string }[];
 }
 
 export interface IvReport {
@@ -132,6 +146,12 @@ export interface RefreshOptions {
    */
   requireCleanQuotes?: boolean;
   now?: Date;
+  /**
+   * Try the live tier first. Set only for the owner: when the live_snapshot row
+   * is fresh, streamed values that pass the guards are stored and the edge
+   * functions are asked only for the rest. Otherwise the run is unchanged.
+   */
+  liveTier?: boolean;
 }
 
 async function fetchQuote(
@@ -156,13 +176,25 @@ export async function refreshPortfolio(
   const maxMovePct = opts.maxMovePct ?? MAX_QUOTE_MOVE_PCT;
   const now = opts.now ?? new Date();
 
+  let live: LiveTier | null = null;
+  if (opts.liveTier) {
+    const { readLiveTier } = await import("@/live/refreshTier");
+    live = await readLiveTier(client, trades, now).catch(() => null);
+  }
+
   const tickers = [...new Set(trades.map((t) => t.ticker))];
+  // A streamed price saves the quote call, except for tickers held as shares: the
+  // call also brings their realized vol, which the stream doesn't carry.
+  const sharesTickers = new Set(trades.filter((t) => t.trade_type === "shares").map((t) => t.ticker));
+  const quoteTickers = live
+    ? tickers.filter((tk) => !live.prices.has(tk) || sharesTickers.has(tk))
+    : tickers;
   const quotes = new Map<string, MarketQuote>();
   const failed: string[] = [];
   const rejected: RejectedQuote[] = [];
 
   await Promise.all(
-    tickers.map(async (tk) => {
+    quoteTickers.map(async (tk) => {
       try {
         const q = await fetchQuote(client, tk);
         if (q && q.price > 0) quotes.set(tk, q);
@@ -185,7 +217,17 @@ export async function refreshPortfolio(
     }
   }
 
-  const { byId: ivById, failedGroups } = await resolveIv(client, trades);
+  // A ticker the stream priced isn't degraded by its quote call failing: only the
+  // realized vol of its shares is held.
+  if (live) {
+    for (let i = failed.length - 1; i >= 0; i--) if (live.prices.has(failed[i])) failed.splice(i, 1);
+    for (let i = rejected.length - 1; i >= 0; i--) if (live.prices.has(rejected[i].ticker)) rejected.splice(i, 1);
+  }
+
+  const { byId: ivById, failedGroups } = await resolveIv(
+    client,
+    live ? trades.filter((t) => !live.ivs.has(t.id)) : trades,
+  );
 
   const updated: string[] = [];
   const next: Trade[] = [];
@@ -194,6 +236,8 @@ export async function refreshPortfolio(
   for (const t of trades) {
     const q = quotes.get(t.ticker);
     const r = ivById.get(t.id);
+    const livePrice = live?.prices.get(t.ticker);
+    const liveIv = live?.ivs.get(t.id);
 
     if (r) {
       if (r.source === "contract") ivReport.contract += 1;
@@ -204,15 +248,22 @@ export async function refreshPortfolio(
     // Shares have no implied vol; their `iv` column carries realized vol from
     // the quote, as it always has. Options take the resolved mark.
     const nextIv =
-      t.trade_type === "shares" ? (q ? q.hv : t.iv) : r ? r.iv : t.iv;
+      t.trade_type === "shares"
+        ? (q ? q.hv : t.iv)
+        : liveIv != null
+          ? liveIv
+          : r
+            ? r.iv
+            : t.iv;
+    const price = livePrice ?? q?.price;
 
     const merged: Trade = {
       ...t,
-      underlying_price: q ? Number(q.price.toFixed(2)) : t.underlying_price,
+      underlying_price: price != null ? Number(price.toFixed(2)) : t.underlying_price,
       iv: nextIv,
       sector: q ? q.sector || t.sector : t.sector,
       beta: q ? q.beta || t.beta : t.beta,
-      iv_source: r ? r.source : t.iv_source,
+      iv_source: liveIv != null ? "live" : r ? r.source : t.iv_source,
       iv_skew_ratio: r?.skew_ratio ?? t.iv_skew_ratio,
     };
     next.push(merged);
@@ -221,13 +272,17 @@ export async function refreshPortfolio(
     // rejected can still have a readable chain, and vice versa — so the write
     // carries whichever half succeeded rather than being all-or-nothing.
     const patch: Record<string, unknown> = {};
+    if (price != null) patch.underlying_price = merged.underlying_price;
     if (q) {
-      patch.underlying_price = merged.underlying_price;
       patch.sector = merged.sector;
       patch.beta = merged.beta;
       if (t.trade_type === "shares") patch.iv = merged.iv;
     }
-    if (r) {
+    if (liveIv != null) {
+      patch.iv = merged.iv;
+      patch.iv_source = "live";
+      patch.iv_updated_at = now.toISOString();
+    } else if (r) {
       patch.iv = merged.iv;
       patch.iv_source = r.source;
       if (r.skew_ratio != null) patch.iv_skew_ratio = r.skew_ratio;
@@ -246,8 +301,17 @@ export async function refreshPortfolio(
 
     const { error } = await client.from("trades").update(patch).eq("id", t.id);
     if (error) throw error;
-    if (q) updated.push(t.ticker);
+    if (price != null) updated.push(t.ticker);
   }
+
+  const liveReport: LiveReport | null = live
+    ? {
+        prices: live.prices.size,
+        ivs: live.ivs.size,
+        quoteApi: [...quotes.keys()].filter((tk) => !live.prices.has(tk)).length,
+        dropped: live.dropped,
+      }
+    : null;
 
   const positions: Position[] = next.map((trade) => ({
     trade,
@@ -265,6 +329,7 @@ export async function refreshPortfolio(
       skippedReason: "degraded-quotes",
       metrics,
       iv: ivReport,
+      live: liveReport,
     };
   }
 
@@ -277,6 +342,7 @@ export async function refreshPortfolio(
     skippedReason: logged ? null : "already-logged-today",
     metrics,
     iv: ivReport,
+    live: liveReport,
   };
 }
 
@@ -322,4 +388,27 @@ export async function recordSnapshot(
   });
   if (error) throw error;
   return true;
+}
+
+/**
+ * The run by tier, for the owner's toast and the snapshot log:
+ * "12 live · 3 quote API · 2 chain · 1 held: RZLV move 41%".
+ * Null when the live tier didn't run.
+ */
+export function liveSummary(report: RefreshReport): string | null {
+  const live = report.live;
+  if (!live) return null;
+  const held = [
+    ...report.rejected.map((r) => `${r.ticker} move ${Math.round(r.movePct)}%`),
+    ...report.failed.map((tk) => `${tk} quote failed`),
+    ...report.iv.held.map((h) => `${h.ticker} ${h.reason}`),
+  ];
+  const chain = report.iv.contract + report.iv.atmSkew;
+  const parts = [
+    `${live.prices + live.ivs} live`,
+    live.quoteApi ? `${live.quoteApi} quote API` : null,
+    chain ? `${chain} chain` : null,
+    held.length ? `${held.length} held: ${held[0]}${held.length > 1 ? ", …" : ""}` : null,
+  ];
+  return parts.filter(Boolean).join(" · ");
 }

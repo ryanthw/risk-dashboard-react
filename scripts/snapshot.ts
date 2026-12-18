@@ -14,7 +14,8 @@
  * Env: SUPABASE_URL, SUPABASE_ANON_KEY, SUPABASE_EMAIL, SUPABASE_PASSWORD.
  * URL and key fall back to their VITE_-prefixed equivalents for local runs.
  */
-import { refreshPortfolio } from "@/lib/refreshPortfolio";
+import { liveSummary, refreshPortfolio } from "@/lib/refreshPortfolio";
+import { fetchIsOwner } from "@/live/owner";
 import { mapTrade } from "@/lib/rows";
 import type { Portfolio } from "@/types";
 import { signIn } from "./env";
@@ -22,6 +23,8 @@ import { signIn } from "./env";
 async function main() {
   const { client, userId, email } = await signIn();
   console.log(`Signed in as ${email}`);
+  // The owner's runs try the live tier first; it is used only when the live row is fresh.
+  const liveTier = await fetchIsOwner(client, userId);
 
   const { data: pRows, error: pErr } = await client.from("portfolios").select("*");
   if (pErr) {
@@ -58,7 +61,14 @@ async function main() {
     try {
       const report = await refreshPortfolio(client, userId, portfolio, trades, {
         requireCleanQuotes: true,
+        liveTier,
       });
+
+      const tiers = liveSummary(report);
+      if (tiers != null) console.log(`[${portfolio.name}] by tier: ${tiers}`);
+      for (const d of report.live?.dropped ?? []) {
+        console.log(`[${portfolio.name}] live ${d.what} dropped ${d.ticker}: ${d.reason}`);
+      }
 
       for (const r of report.rejected) {
         console.error(

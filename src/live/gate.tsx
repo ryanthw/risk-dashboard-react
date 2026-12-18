@@ -10,21 +10,14 @@
 import { lazy, Suspense } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { create } from "zustand";
-import type { SupabaseClient } from "@supabase/supabase-js";
 import { supabase } from "@/lib/supabase";
 import { useAuth } from "@/store/auth";
+import { fetchIsOwner } from "./owner";
 import type { Position } from "@/engine/portfolio";
 import type { LiveMarks } from "./marks";
 import type { LivePosition } from "./applyLive";
 
-export async function fetchIsOwner(client: SupabaseClient, userId: string): Promise<boolean> {
-  const { data, error } = await client
-    .from("cluster_owners")
-    .select("user_id")
-    .eq("user_id", userId)
-    .maybeSingle();
-  return !error && data != null;
-}
+export { fetchIsOwner };
 
 /** Read once per session; false until known and on any error. */
 export function useIsOwner(): boolean {

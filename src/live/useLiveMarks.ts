@@ -9,15 +9,9 @@
 import { useEffect, useMemo, useState } from "react";
 import type { RealtimeChannel, SupabaseClient } from "@supabase/supabase-js";
 import { supabase } from "@/lib/supabase";
-import { isFresh, toLiveMarks, type LiveMarks, type LiveSnapshotRow } from "./marks";
+import { isFresh, readLiveSnapshot, toLiveMarks, type LiveMarks, type LiveSnapshotRow } from "./marks";
 
 export const FRESH_TICK_MS = 5_000;
-
-export async function readLiveSnapshot(client: SupabaseClient): Promise<LiveSnapshotRow | null> {
-  const { data, error } = await client.from("live_snapshot").select("*").maybeSingle();
-  if (error) return null;
-  return (data as LiveSnapshotRow | null) ?? null;
-}
 
 /**
  * An update merged into the row. A value Realtime leaves out (a large column
