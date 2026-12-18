@@ -17,6 +17,7 @@ const EarningsScanner = lazy(() => import("@/pages/EarningsScanner"));
 const BasisTracker = lazy(() => import("@/pages/BasisTracker"));
 const IvSurface = lazy(() => import("@/pages/IvSurface"));
 const Reports = lazy(() => import("@/pages/Reports"));
+const Cluster = lazy(() => import("@/pages/Cluster"));
 
 function FullScreenLoader() {
   return (
@@ -52,6 +53,7 @@ export default function App() {
             <Route path="/basis" element={<BasisTracker />} />
             <Route path="/iv-surface" element={<IvSurface />} />
             <Route path="/reports" element={<Reports />} />
+            <Route path="/cluster" element={<Cluster />} />
             <Route path="*" element={<Navigate to="/" replace />} />
           </Route>
         ) : (

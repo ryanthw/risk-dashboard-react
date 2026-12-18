@@ -23,6 +23,7 @@ const TITLES: Record<string, string> = {
   "/basis": "Basis Tracker",
   "/iv-surface": "IV Surface",
   "/reports": "Reports",
+  "/cluster": "Cluster",
 };
 
 export function TopBar() {
