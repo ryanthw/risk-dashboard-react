@@ -4,6 +4,7 @@ import { Sidebar } from "./Sidebar";
 import { TopBar } from "./TopBar";
 import { isSupabaseConfigured } from "@/lib/supabase";
 import { AlertTriangle } from "lucide-react";
+import { LiveGate } from "@/live/gate";
 
 function ConfigBanner() {
   if (isSupabaseConfigured) return null;
@@ -30,6 +31,7 @@ export function AppShell() {
       <Sidebar open={navOpen} onClose={() => setNavOpen(false)} />
       <div className="app-shell-body flex flex-1 flex-col overflow-hidden">
         <TopBar onOpenNav={() => setNavOpen(true)} />
+        <LiveGate />
         <ConfigBanner />
         <main className="app-main flex-1 overflow-y-auto scrollbar-thin p-4 md:p-6">
           {/* Keying on pathname replays the entry animation per navigation, so

@@ -24,8 +24,20 @@ import {
   type ExitInput,
   type ExitPath,
 } from "@/engine/cashFlow";
+import type { LiveTrade } from "@/live/withLive";
+import { LiveRowSlot } from "@/live/slots";
 
-export function TradeCard({ position }: { position: Position }) {
+export function TradeCard({
+  position,
+  live,
+  lastEventAt,
+}: {
+  /** The stored trade (what edits and closes act on) and the metrics to show. */
+  position: Position;
+  /** The live inputs and quotes for this row; only ever set for the owner. */
+  live?: LiveTrade | null;
+  lastEventAt?: number | null;
+}) {
   const { trade, metrics } = position;
   const [editOpen, setEditOpen] = useState(false);
   const [closeOpen, setCloseOpen] = useState(false);
@@ -34,7 +46,7 @@ export function TradeCard({ position }: { position: Position }) {
   // keystroke turns "" into 0 and makes the placeholder zero undeletable.
   const [amount, setAmount] = useState("");
 
-  const unrealized = unrealizedSharesPnl(trade);
+  const unrealized = unrealizedSharesPnl(live?.effective ?? trade);
   const paths = availableExitPaths(trade.trade_type);
   const isDebitClose = closeIsDebit(trade.trade_type);
   const amountNum = Number(amount);
@@ -107,6 +119,15 @@ export function TradeCard({ position }: { position: Position }) {
           <p className="text-[0.7rem] text-muted-foreground">Value</p>
         </div>
       </div>
+
+      {live && (
+        <LiveRowSlot
+          live={live}
+          lastEventAt={lastEventAt ?? null}
+          storedAt={trade.updated_at}
+          modelGreeks={metrics.greeks}
+        />
+      )}
 
       <div className="mt-3 grid grid-cols-3 gap-2 text-center">
         {/* Shares show mark-to-basis instead of E[P]: a one-year zero-drift

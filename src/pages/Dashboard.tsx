@@ -24,6 +24,9 @@ import { trackRecord } from "@/engine/trackRecord";
 import { curveStats, selfPercentile } from "@/engine/equityCurve";
 import { computeTwr, riskAdjusted } from "@/engine/twr";
 import { RISK_FREE_RATE } from "@/engine/blackScholes";
+import type { Position } from "@/engine/portfolio";
+import { useLiveLayer } from "@/live/gate";
+import type { LivePosition } from "@/live/applyLive";
 
 // Kept in sync with fmtUsd in lib/format so the animated readout and the
 // static fallback render identically.
@@ -37,7 +40,25 @@ const USD_FMT: Format = {
 const EXPIRY_WARN_DAYS = 7;
 
 export default function Dashboard() {
-  const { portfolioId, positions, cash, portValue, isLoading } = useActivePortfolio();
+  const {
+    portfolioId,
+    positions: storedPositions,
+    cash,
+    portValue: storedPortValue,
+    isLoading,
+  } = useActivePortfolio();
+  // The live layer exists only for the owner (live/gate.tsx). Without it the
+  // page runs on the stored positions exactly as before.
+  const layer = useLiveLayer();
+  const livePositions = useMemo(
+    () => (layer ? layer.apply(storedPositions) : null),
+    [layer, storedPositions],
+  );
+  const positions: Position[] = livePositions ?? storedPositions;
+  const portValue = useMemo(
+    () => (livePositions ? P.portfolioValue(livePositions, cash) : storedPortValue),
+    [livePositions, cash, storedPortValue],
+  );
   const { data: snapshots } = useSnapshots(portfolioId);
   const { data: closedTrades } = useHistoryTrades(portfolioId);
   // isSuccess, not just data: if the ledger query fails the fallback would be
@@ -473,9 +494,18 @@ export default function Dashboard() {
               </div>
             )}
             <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-3">
-              {visiblePositions.map((pos) => (
-                <TradeCard key={pos.trade.id} position={pos} />
-              ))}
+              {visiblePositions.map((pos) => {
+                if (!livePositions) return <TradeCard key={pos.trade.id} position={pos} />;
+                const lp = pos as LivePosition;
+                return (
+                  <TradeCard
+                    key={lp.stored.id}
+                    position={{ trade: lp.stored, metrics: lp.metrics }}
+                    live={lp.live}
+                    lastEventAt={layer?.marks.lastEventAt ?? null}
+                  />
+                );
+              })}
             </div>
           </>
         )}
