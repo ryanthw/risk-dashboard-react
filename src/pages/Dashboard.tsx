@@ -26,6 +26,7 @@ import { computeTwr, riskAdjusted } from "@/engine/twr";
 import { RISK_FREE_RATE } from "@/engine/blackScholes";
 import type { Position } from "@/engine/portfolio";
 import { useLiveLayer } from "@/live/gate";
+import { LiveEquitySlot } from "@/live/slots";
 import type { LivePosition } from "@/live/applyLive";
 
 // Kept in sync with fmtUsd in lib/format so the animated readout and the
@@ -45,6 +46,7 @@ export default function Dashboard() {
     positions: storedPositions,
     cash,
     portValue: storedPortValue,
+    trades,
     isLoading,
   } = useActivePortfolio();
   // The live layer exists only for the owner (live/gate.tsx). Without it the
@@ -215,7 +217,19 @@ export default function Dashboard() {
         </SectionTitle>
         <Card>
           <CardContent className="pt-5">
-            {snapshots && snapshots.length > 0 ? (
+            {layer ? (
+              <LiveEquitySlot
+                snapshots={snapshots ?? []}
+                flows={cashFlows ?? []}
+                ledgerReady={ledgerReady}
+                trades={trades}
+                closed={closedTrades ?? []}
+                cash={cash}
+                head={layer.marks.fresh ? (stats?.netLiq ?? cash) : null}
+                marks={layer.marks}
+                highWaterMark={curve?.highWaterMark ?? null}
+              />
+            ) : snapshots && snapshots.length > 0 ? (
               <>
                 <EquityCurve
                   snapshots={snapshots}

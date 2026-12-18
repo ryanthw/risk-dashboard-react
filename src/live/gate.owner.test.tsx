@@ -1,10 +1,18 @@
 // @vitest-environment jsdom
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { cleanup, screen, waitFor } from "@testing-library/react";
+import { cleanup, fireEvent, screen, waitFor } from "@testing-library/react";
 import { fakeSupabase } from "@/test/fakeSupabase";
 import { renderDashboard, USER_ID } from "@/test/liveFixtures";
 
-const h = vi.hoisted(() => ({ fake: null as unknown as ReturnType<typeof fakeSupabase> }));
+const h = vi.hoisted(() => ({ fake: null as unknown as ReturnType<typeof fakeSupabase>, options: [] as unknown[] }));
+
+// jsdom has no canvas: keep the chart's option instead of drawing it.
+vi.mock("@/components/charts/EChart", () => ({
+  EChart: ({ option }: { option: unknown }) => {
+    h.options.push(option);
+    return "chart";
+  },
+}));
 
 vi.mock("@/lib/supabase", async () => {
   const { fakeSupabase } = await import("@/test/fakeSupabase");
@@ -31,5 +39,24 @@ describe("the owner", () => {
     // The leg's quote and the market value at the mid (short one put at 5.00).
     expect(screen.getByText(/4\.90 × 5\.10/)).toBeTruthy();
     await waitFor(() => expect(document.body.textContent).toContain("-$500.00"));
+  });
+
+  it("gets the chart windows, the freshness chip and the TWR toggle", async () => {
+    renderDashboard();
+    expect(await screen.findByText(/^Live · /)).toBeTruthy();
+    for (const w of ["1D", "1W", "1M", "3M", "YTD", "1Y", "ALL"]) expect(screen.getByText(w)).toBeTruthy();
+    // No snapshots yet: the 3M window is just the live head point.
+    await waitFor(() => expect(h.options.length).toBeGreaterThan(0));
+    const names = (h.options.at(-1) as { series: { name: string }[] }).series.map((s) => s.name);
+    expect(names).toContain("Live now");
+
+    expect(h.fake.calls.from).not.toContain("live_bars");
+    fireEvent.click(screen.getByText("1D"));
+    await waitFor(() => expect(h.fake.calls.from).toContain("live_bars"));
+    // No bars yet: 1D is the live head point alone.
+    await waitFor(() => expect(screen.getByText("1D").getAttribute("aria-pressed")).toBe("true"));
+
+    fireEvent.click(screen.getByText("TWR %"));
+    expect(screen.getByText("TWR %").getAttribute("aria-pressed")).toBe("true");
   });
 });

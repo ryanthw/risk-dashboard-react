@@ -41,7 +41,12 @@ describe("a non-owner", () => {
     expect(h.rowLoaded).toBe(false);
 
     const text = document.body.textContent ?? "";
-    for (const word of ["LIVE", "REFRESHED", "MODEL", "Market", "feed"]) {
+    // Today's chart card, and none of the live controls.
+    expect(text).toContain("No snapshots yet");
+    for (const name of ["1D", "1W", "YTD", "Balance", "TWR %"]) {
+      expect(screen.queryByRole("button", { name })).toBeNull();
+    }
+    for (const word of ["LIVE", "REFRESHED", "MODEL", "Market", "feed", "Live ·", "Modeled", "Delayed"]) {
       expect(text).not.toContain(word);
     }
   });
