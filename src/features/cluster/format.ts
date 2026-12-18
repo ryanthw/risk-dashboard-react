@@ -1,8 +1,8 @@
 import type { Job, JobState, Node, NodeStatus, TaskState } from "./types";
 
 /**
- * What the page calls a job. Fin-Net jobs have no name; the idempotency key is the
- * human handle (design.md's example key is "sweep-diag-qqq-v3"). A scheduler key,
+ * What the page calls a job. Jobs have no name field; the idempotency key is the
+ * human handle (e.g. "sweep-demo-v3"). A scheduler key,
  * "schedule:<name>:[manual:]<fire time>", reads better as "<name> · manual".
  */
 export function jobLabel(j: Pick<Job, "idempotency_key" | "type" | "id">): string {
@@ -29,8 +29,8 @@ export function nodeStatus(n: Pick<Node, "state" | "draining" | "active_tasks">)
 export type NodeKind = "server" | "pc" | "mac";
 
 /**
- * The node type icon. Fin-Net has no node type, so it comes from a `kind` label
- * (--labels kind=pc), falling back to role=server; GAP documented in docs/cluster-data.md.
+ * The node type icon, from the node's `kind` label (kind=server|pc|mac), falling back
+ * to role=server.
  */
 export function nodeKind(n: Pick<Node, "labels">): NodeKind {
   const k = n.labels.kind?.toLowerCase();

@@ -27,7 +27,7 @@ const KIND_TONE: Record<string, string> = {
 
 const short = (id: string | null) => (id ? id.slice(0, 8) : "");
 
-/** One line per event, from the fields Fin-Net puts in each kind's `data`. */
+/** One line per event, from the fields in each kind's `data`. */
 // eslint-disable-next-line react-refresh/only-export-components
 export function describeEvent(e: ClusterEvent): string {
   const d = e.data as Record<string, unknown>;

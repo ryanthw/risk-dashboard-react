@@ -1,7 +1,7 @@
 /**
  * Just enough cron for the demo's schedules: "M H * * D" where D is "*", a number or a
- * range ("1-5"), evaluated in an IANA time zone. Fin-Net's own parser (cron.py) is
- * complete; the demo only has to place its seeded runs and the next fire.
+ * range ("1-5"), evaluated in an IANA time zone: enough to place the seeded runs and
+ * the next fire.
  */
 
 const MINUTE = 60_000;
