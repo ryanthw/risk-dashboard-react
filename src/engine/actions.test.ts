@@ -12,7 +12,12 @@ import type { BookStat, Trade, TradeType } from "@/types";
 // Synthetic fixtures: this repo is public and the real book is not.
 
 const DAY = 86_400_000;
-const inDays = (d: number) => new Date(Date.now() + d * DAY).toISOString().slice(0, 10);
+// The local calendar date d days from now. dteDays() reads an expiration as local
+// midnight, so a UTC date (toISOString) would be a day late in the evening west of UTC.
+const inDays = (d: number) => {
+  const t = new Date(Date.now() + d * DAY);
+  return `${t.getFullYear()}-${String(t.getMonth() + 1).padStart(2, "0")}-${String(t.getDate()).padStart(2, "0")}`;
+};
 
 let seq = 0;
 function pos(over: Partial<Trade> & { trade_type: TradeType; ticker: string }): Position {
