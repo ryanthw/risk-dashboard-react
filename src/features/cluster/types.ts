@@ -1,14 +1,8 @@
 /**
- * Cluster (Fin-Net) data shapes.
+ * Cluster data shapes: the rows the page reads.
  *
- * Field names, states and event kinds are taken from Fin-Net itself, not invented:
- *   - coordinator/src/finnet_coordinator/migrations/  (jobs, tasks, nodes, events, schedule_runs)
- *   - coordinator/src/finnet_coordinator/api.py       (GET /jobs/{id}, /results, /schedules)
- *   - coordinator/src/finnet_coordinator/store.py     (the event kinds it emits)
- *
- * They are also the column names of the Supabase mirror in
- * supabase/drafts/cluster.sql, so a live source can map rows 1:1. Fields marked
- * GAP are not recorded by Fin-Net today; docs/cluster-data.md lists what it would take.
+ * They are the column names of the cluster_* tables in supabase/drafts/cluster.sql,
+ * so a live source maps rows 1:1.
  */
 
 // ---- states ------------------------------------------------------------------------
@@ -34,7 +28,7 @@ export const TASK_STATES = [
 ] as const;
 export type TaskState = (typeof TASK_STATES)[number];
 
-/** The types registered in Fin-Net's jobs/src/finnet_jobs/types/ (system.py, book.py). */
+/** The job types the cluster runs. */
 export const REGISTERED_JOB_TYPES = [
   "system.echo",
   "system.sleep",
@@ -125,7 +119,7 @@ export interface Node {
   active_tasks: number;
   /** Sum of mem_gb over the node's active tasks. Derivable from tasks. */
   mem_reserved_gb: number;
-  /** GAP: 1-minute load average from HEARTBEAT.load, which the coordinator drops today. */
+  /** 1-minute load average; null when not reported (or offline). */
   load_1m: number | null;
 }
 
@@ -155,7 +149,7 @@ export interface Schedule {
   runs: ScheduleRun[];
 }
 
-/** Every kind store.py emits (token.* are left out: never shown in the browser). */
+/** Every event kind the page shows. */
 export const EVENT_KINDS = [
   "job.submitted",
   "job.approved",
@@ -200,7 +194,7 @@ export interface ActiveTask extends Task {
   job_key: string | null;
 }
 
-/** Coordinator liveness. GAP: Fin-Net records neither; the sync would write them. */
+/** Coordinator liveness, from cluster_status. */
 export interface CoordinatorStatus {
   started_at: string | null;
   /** When the coordinator last wrote to Supabase (its heartbeat, from the browser's view). */

@@ -14,7 +14,7 @@ import {
 import type { ActiveTask, ClusterSummary, Job, JobState, Node } from "../types";
 import { StateText, StatusDot } from "./common";
 
-/** The mockup's KPI row. "Cluster CPU" becomes slot use: Fin-Net does not store CPU %. */
+/** The mockup's KPI row. "Cluster CPU" is shown as slot use. */
 export function ClusterKpis({ summary }: { summary: ClusterSummary }) {
   const util = Math.round(summary.slot_utilization * 100);
   return (

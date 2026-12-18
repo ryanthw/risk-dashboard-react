@@ -1,18 +1,15 @@
 -- =====================================================================================
--- DRAFT: the cluster page's live data (Fin-Net → Supabase → this dashboard).
+-- DRAFT: the cluster page's live data (cluster → Supabase → this dashboard).
 --
 -- NOT A MIGRATION YET. It lives in supabase/drafts/ so that no `supabase db push` picks it
 -- up by accident. Nothing reads these tables today: the page runs on seeded demo data
--- (src/features/cluster/demo). Apply it only after the table design and RLS have their
--- ADR; then `git mv` it to supabase/migrations/00NN_cluster.sql.
+-- (src/features/cluster/demo). When it is approved, `git mv` it to
+-- supabase/migrations/00NN_cluster.sql. The page's side: docs/cluster-data.md.
 --
--- Spec, field-by-field mapping from Fin-Net, and the gaps Fin-Net would have to fill:
--- docs/cluster-data.md.
+-- Shape of the flow:
 --
--- Shape of the flow (consistent with Fin-Net's ADR 0004, live data via Supabase):
---
---   Fin-Net coordinator ── sync (server-side credential) ──▶ cluster_* mirror tables
---                       ◀── watches cluster_commands ───────  (owner inserts a command)
+--   the cluster's coordinator ── writes (as cluster_sync) ──▶ cluster_* tables
+--                             ◀── reads cluster_commands ────  (owner inserts a command)
 --   browser ── select + Realtime, as the owner, under RLS ──▶ cluster_* tables
 --
 -- The browser never calls the cluster and never holds a cluster token. Every table is
@@ -50,18 +47,18 @@ $$;
 revoke all on function public.is_cluster_owner() from public, anon;
 grant execute on function public.is_cluster_owner() to authenticated;
 
--- ---- mirror tables (written only by the coordinator's sync) ---------------------------
--- Column names and states are Fin-Net's own (coordinator migrations 0001–0005), so the
--- sync copies rows as they are and the page's types (src/features/cluster/types.ts) map
--- 1:1. Ids are Fin-Net's ids. Left out on purpose: tokens, token_id, job datasets,
--- task checkpoints and node addresses.
+-- ---- mirror tables (written only by the coordinator) ------------------------------------
+-- The page's types (src/features/cluster/types.ts) map these columns 1:1. Ids are the
+-- cluster's own. Nothing secret is mirrored: no tokens, file paths or node addresses.
 
--- Coordinator liveness. GAP: Fin-Net does not record its start time or a heartbeat; the
--- sync writes both (docs/cluster-data.md, "Gaps").
+-- Coordinator liveness: when it started and when it last wrote here.
 create table if not exists public.cluster_status (
   id                      boolean primary key default true check (id),  -- one row
   coordinator_started_at  timestamptz,
-  last_sync_at            timestamptz not null default now()
+  last_sync_at            timestamptz not null default now(),
+  -- The highest event id mirrored: a restarted coordinator resumes from here
+  -- instead of uploading everything again. 0: nothing mirrored yet.
+  last_event_id           bigint not null default 0
 );
 
 create table if not exists public.cluster_nodes (
@@ -76,10 +73,10 @@ create table if not exists public.cluster_nodes (
   agent_version    text,
   connected_at     timestamptz,
   last_seen        timestamptz,
-  -- From store.list_nodes and the node's active tasks.
+  -- What the node's running tasks hold.
   active_tasks     integer not null default 0,
   mem_reserved_gb  real not null default 0,
-  -- GAP: HEARTBEAT.load, which the coordinator receives and drops today.
+  -- 1-minute load average; null when not reported.
   load_1m          real,
   synced_at        timestamptz not null default now()
 );
@@ -110,12 +107,12 @@ create table if not exists public.cluster_jobs (
   finished_at      timestamptz,
   synced_at        timestamptz not null default now()
 );
--- GET /jobs order and filters: newest first, by state, by type.
+-- The page's job list: newest first, filtered by state or type.
 create index if not exists cluster_jobs_created_idx on public.cluster_jobs (created_at desc, id desc);
 create index if not exists cluster_jobs_state_created_idx on public.cluster_jobs (state, created_at desc);
 create index if not exists cluster_jobs_type_created_idx on public.cluster_jobs (type, created_at desc);
 
--- GET /jobs/{id}'s task columns plus GET /results' result and artifacts.
+-- A job's tasks, with their results and artifact references.
 create table if not exists public.cluster_tasks (
   id           uuid primary key,
   job_id       uuid not null references public.cluster_jobs (id) on delete cascade,
@@ -142,7 +139,7 @@ create table if not exists public.cluster_tasks (
 create index if not exists cluster_tasks_active_node_idx on public.cluster_tasks (node_id)
   where state in ('leased', 'running');
 
--- GET /schedules: the schedule definitions (from schedules.toml) and their next fire.
+-- Schedule definitions and their next fire.
 create table if not exists public.cluster_schedules (
   name        text primary key,
   cron        text,
@@ -154,7 +151,7 @@ create table if not exists public.cluster_schedules (
   synced_at   timestamptz not null default now()
 );
 
--- schedule_runs, as recorded (0001 + 0005). The run's job state comes from cluster_jobs.
+-- Each schedule run (or missed run). The run's job state comes from cluster_jobs.
 create table if not exists public.cluster_schedule_runs (
   name        text not null,
   fire_at     timestamptz not null,
@@ -165,8 +162,8 @@ create table if not exists public.cluster_schedule_runs (
   primary key (name, fire_at)
 );
 
--- events, as emitted (store._event). Fin-Net's own ids, so the browser can dedupe and
--- order. Kept a short window (the sync deletes older rows): it is a live feed, not history.
+-- The live feed's events, with the cluster's own ids so the browser can dedupe and order.
+-- A short window (the coordinator deletes older rows): a live feed, not history.
 create table if not exists public.cluster_events (
   id       bigint primary key,
   ts       timestamptz not null,
@@ -179,9 +176,8 @@ create table if not exists public.cluster_events (
 create index if not exists cluster_events_ts_idx on public.cluster_events (ts desc);
 
 -- ---- commands (the only thing the browser writes) ------------------------------------
--- The owner inserts a row; the coordinator watches for pending rows, carries each out
--- through its own code paths (the same ones the HTTP API uses), and writes back status
--- and message. The browser shows "accepted" until then.
+-- The owner inserts a row; the coordinator picks up pending rows, carries each out, and
+-- writes back status and message. The browser shows "accepted" until then.
 
 create table if not exists public.cluster_commands (
   id             uuid primary key default gen_random_uuid(),
@@ -220,8 +216,8 @@ alter table public.cluster_schedule_runs enable row level security;
 alter table public.cluster_events        enable row level security;
 alter table public.cluster_commands      enable row level security;
 
--- Mirrors: the owner reads; nobody writes through the API. The sync connects with its
--- own server-side credential, which bypasses RLS (see docs/cluster-data.md, "Writer").
+-- Mirrors: the owner reads; nobody writes through the API. The coordinator writes as
+-- cluster_sync, under its own policies (below).
 create policy cluster_status_owner_read        on public.cluster_status        for select to authenticated using (public.is_cluster_owner());
 create policy cluster_nodes_owner_read         on public.cluster_nodes         for select to authenticated using (public.is_cluster_owner());
 create policy cluster_jobs_owner_read          on public.cluster_jobs          for select to authenticated using (public.is_cluster_owner());
@@ -250,6 +246,39 @@ grant select on public.cluster_owners, public.cluster_status, public.cluster_nod
   public.cluster_schedule_runs, public.cluster_events, public.cluster_commands
   to authenticated;
 grant insert (kind, job_id, node_id, schedule_name, reason) on public.cluster_commands to authenticated;
+
+-- ---- the writer ------------------------------------------------------------------------
+-- The coordinator connects as cluster_sync, never as the service role: it can
+-- touch the cluster_* tables and nothing else in the project. Give it a password once,
+-- in the SQL editor, and keep the connection string on the server only:
+--   alter role cluster_sync login password '<generated>';
+-- (Through the pooler the user name is cluster_sync.<project-ref>.)
+do $$
+begin
+  if not exists (select from pg_roles where rolname = 'cluster_sync') then
+    create role cluster_sync nologin;
+  end if;
+end
+$$;
+
+grant usage on schema public to cluster_sync;
+grant select, insert, update, delete on public.cluster_status, public.cluster_nodes,
+  public.cluster_jobs, public.cluster_tasks, public.cluster_schedules,
+  public.cluster_schedule_runs, public.cluster_events to cluster_sync;
+-- Commands: it claims and answers them, and prunes old ones; it never creates one.
+grant select, update, delete on public.cluster_commands to cluster_sync;
+-- Owners: read only, to re-check every command's requester.
+grant select on public.cluster_owners to cluster_sync;
+
+create policy cluster_status_sync        on public.cluster_status        for all to cluster_sync using (true) with check (true);
+create policy cluster_nodes_sync         on public.cluster_nodes         for all to cluster_sync using (true) with check (true);
+create policy cluster_jobs_sync          on public.cluster_jobs          for all to cluster_sync using (true) with check (true);
+create policy cluster_tasks_sync         on public.cluster_tasks         for all to cluster_sync using (true) with check (true);
+create policy cluster_schedules_sync     on public.cluster_schedules     for all to cluster_sync using (true) with check (true);
+create policy cluster_schedule_runs_sync on public.cluster_schedule_runs for all to cluster_sync using (true) with check (true);
+create policy cluster_events_sync        on public.cluster_events        for all to cluster_sync using (true) with check (true);
+create policy cluster_commands_sync      on public.cluster_commands      for all to cluster_sync using (true) with check (true);
+create policy cluster_owners_sync        on public.cluster_owners        for select to cluster_sync using (true);
 
 -- ---- realtime ---------------------------------------------------------------------------
 -- The page subscribes to new events (its subscribe()) and to its commands' status changes.

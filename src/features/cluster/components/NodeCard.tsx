@@ -16,9 +16,9 @@ function taskWhat(t: ActiveTask): string {
 }
 
 /**
- * The mockup's hover card. Tailnet name and IP are left out on purpose: Fin-Net does not
- * store them, and a public page should not show them. CPU % is replaced by slots in use
- * (real), memory % by memory reserved by running tasks (real); load is a planned column.
+ * The mockup's hover card. Network names and addresses are left out on purpose: a public
+ * page should not show them. CPU % is shown as slots in use and load average, memory %
+ * as memory reserved by running tasks.
  */
 export function NodeCard({
   node,
@@ -110,9 +110,8 @@ export function NodeCard({
           barClass="bg-muted-foreground"
         />
         {node.load_1m != null && (
-          <p className="text-[0.7rem] text-muted-foreground" title="Planned: Fin-Net's heartbeat carries load, but the coordinator does not store it yet.">
+          <p className="text-[0.7rem] text-muted-foreground">
             Load (1 min) <span className="tnum text-foreground">{node.load_1m.toFixed(2)}</span>
-            <span className="ml-1 opacity-70">· planned</span>
           </p>
         )}
       </div>

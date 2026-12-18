@@ -33,7 +33,7 @@ import { createRng } from "./rng";
 
 export const DEMO_SEED = 20261217;
 
-/** The schedules in Fin-Net's infra/coordinator/schedules.toml (no secrets in it). */
+/** The demo's schedules: a daily snapshot, with a report and a book pull after it. */
 export const DEMO_SCHEDULES: ScheduleDef[] = [
   {
     name: "portfolio-snapshot",
@@ -67,8 +67,7 @@ export const DEMO_SCHEDULES: ScheduleDef[] = [
 function nodes(now: number): NodeRow[] {
   const base = { drain_reason: null, agent_version: "0.4.0", draining: false };
   return [
-    // The always-on worker on the coordinator's host: the only one with role=server, so
-    // the only one that runs the book.* jobs.
+    // The only node labelled role=server, so the only one that runs the book.* jobs.
     { ...base, id: "node-a", labels: { kind: "server", role: "server" }, slots: 12, mem_gb: 12.8, perf: 1.0, state: "online", connected_at: iso(now - 23 * DAY), last_seen: iso(now - 1 * SECOND) },
     { ...base, id: "node-b", labels: { kind: "pc" }, slots: 8, mem_gb: 12.8, perf: 1.15, state: "online", connected_at: iso(now - 2 * HOUR), last_seen: iso(now - 2 * SECOND) },
     { ...base, id: "gpu-box", labels: { kind: "pc", gpu: "true" }, slots: 16, mem_gb: 25.6, perf: 1.4, state: "online", connected_at: iso(now - 5 * HOUR), last_seen: iso(now - 2 * SECOND) },
@@ -159,7 +158,7 @@ export function createDemoState(now: number, seed: number = DEMO_SEED): DemoStat
     if (age === 1) {
       // The failure: yesterday's book pull ran out of retries (max_retries 2 → 3 attempts).
       completeInPast(st, p.id, "node-a", after + 25 * SECOND, 9 * MINUTE, {
-        message: "CommandFailed: git push exited with code 1 (book/raw rejected: remote moved)",
+        message: "CommandFailed: step publish exited with code 1",
         failures: 3,
       });
     } else {

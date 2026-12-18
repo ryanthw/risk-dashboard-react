@@ -51,7 +51,7 @@ export function readNodes(st: DemoState): Node[] {
       ...clone(n),
       active_tasks: active.length,
       mem_reserved_gb: Math.round(active.reduce((a, t) => a + t.mem_gb, 0) * 10) / 10,
-      // GAP: Fin-Net drops HEARTBEAT.load today; the demo shows what the column would hold.
+      // An invented load average; null when offline.
       load_1m: online ? Math.round((0.15 + active.length * 0.92) * 100) / 100 : null,
     };
   });

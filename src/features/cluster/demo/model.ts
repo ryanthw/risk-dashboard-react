@@ -1,8 +1,7 @@
 /**
  * The demo cluster's in-memory state and the rules that change it.
  *
- * The rules follow Fin-Net's coordinator (store.py) closely enough that the demo shows
- * what the real thing would: tasks are leased in priority order with fast nodes taking
+ * The rules are plausible enough for the page to show every state it must handle: tasks are leased in priority order with fast nodes taking
  * the heaviest work, a job rolls up to failed / cancelled / succeeded once every task is
  * done, a handler failure retries with backoff until max_retries, a drained node stops
  * taking work and its long tasks are interrupted and requeued, and an `after` schedule
@@ -27,7 +26,7 @@ export const MINUTE = 60 * SECOND;
 export const HOUR = 60 * MINUTE;
 export const DAY = 24 * HOUR;
 
-/** Who a demo action is attributed to (Fin-Net records e.g. approved_by = "phone:<name>"). */
+/** Who a demo action is attributed to (in approved_by and reasons, as "<kind>:<name>"). */
 export const DEMO_ACTOR = "dashboard:demo";
 
 export type NodeRow = Omit<Node, "active_tasks" | "mem_reserved_gb" | "load_1m">;
@@ -158,7 +157,7 @@ function steps(names: [string, string, number][]) {
   return names.map(([name, command, s]) => ({ name, command, code: 0, s }));
 }
 
-/** A result shaped like the handler's return value (jobs/src/finnet_jobs/types/*). */
+/** An invented, plausible task result for each job type. */
 export function resultFor(st: DemoState, t: DemoTask): Record<string, unknown> {
   const p = t.params;
   const commit = st.rng.hex(7);
@@ -184,7 +183,7 @@ export function resultFor(st: DemoState, t: DemoTask): Record<string, unknown> {
         commit,
         subject: `Demo Portfolio · daily report ${day}`,
         sent: true,
-        steps: steps([["checkout", "git checkout", 1.9], ["report", "npm run report", 9.8], ["send", "python scripts/send_report.py", 2.3]]),
+        steps: steps([["prepare", "prepare", 1.9], ["report", "report", 9.8], ["send", "send", 2.3]]),
         warnings: [],
       };
     case "book.pull":
@@ -192,7 +191,7 @@ export function resultFor(st: DemoState, t: DemoTask): Record<string, unknown> {
         commit,
         pushed: true,
         stats_applied: true,
-        steps: steps([["pull", "python pull_book.py", 8.2], ["build", "python build_book.py", 6.1], ["seed", "python gen_book_stats_seed.py", 3.4], ["apply", "psql -f db/seeds/0012_book_stats.sql", 1.2]]),
+        steps: steps([["fetch", "fetch", 8.2], ["build", "build", 6.1], ["stats", "stats", 3.4], ["apply", "apply", 1.2]]),
         warnings: [],
       };
     default:
@@ -315,7 +314,7 @@ export function leaseRound(st: DemoState, at: number = st.now): number {
     let free = n.slots - active.reduce((a, t) => a + t.cpu, 0);
     let mem = (n.mem_gb ?? Infinity) - active.reduce((a, t) => a + t.mem_gb, 0);
     if (free <= 0) continue;
-    // store.py: within a priority, fast nodes take the heaviest tasks, slow the lightest.
+    // Within a priority, fast nodes take the heaviest tasks, slow the lightest.
     const heavyFirst = (n.perf ?? 1) > 1;
     const candidates = queued
       .filter(
@@ -362,7 +361,7 @@ export function leaseRound(st: DemoState, at: number = st.now): number {
 const TERMINAL: readonly JobState[] = ["succeeded", "failed", "cancelled"];
 export const isTerminal = (s: JobState) => TERMINAL.includes(s);
 
-/** store._roll_up: count a finished task and finish the job once every task is done. */
+/** Count a finished task and finish the job once every task is done. */
 export function rollUp(
   st: DemoState,
   jobId: string,

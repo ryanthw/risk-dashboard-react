@@ -15,8 +15,8 @@ import type {
 /**
  * The only way the cluster page gets data.
  *
- * Shaped around Supabase, not around Fin-Net's HTTP API: the browser never talks to the
- * cluster and never holds a cluster token (decision 4).
+ * Shaped around Supabase: the browser never talks to the cluster and never holds a
+ * cluster token (decision 4).
  *
  *   reads     → selects on the mirror tables in supabase/drafts/cluster.sql,
  *               scoped to the owner by row-level security
@@ -46,7 +46,7 @@ export interface ClusterSource {
 
   /**
    * Live updates. The callback receives each new event; the return value unsubscribes.
-   * `kinds` are prefixes ("job.", "node."), as Fin-Net's EventFilter takes them.
+   * `kinds` are prefixes ("job.", "node.").
    */
   subscribe(callback: (event: ClusterEvent) => void, opts?: { kinds?: string[] }): () => void;
 
@@ -65,7 +65,7 @@ export const actions = {
   runSchedule: (s: ClusterSource, name: string) => s.send({ kind: "run_schedule", name }),
 };
 
-/** Kind-prefix match, as Fin-Net's EventFilter.matches. */
+/** Kind-prefix match: no kinds matches everything. */
 export function matchesKinds(kind: string, kinds?: string[]): boolean {
   return !kinds || kinds.length === 0 || kinds.some((k) => kind.startsWith(k));
 }
