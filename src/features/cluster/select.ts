@@ -14,7 +14,7 @@
  * │ That check only chooses which UI to show. It is NOT the security boundary: the    │
  * │ bundle is public and anyone can flip a branch in their own browser. What keeps    │
  * │ cluster data private is row-level security on the cluster_* tables              │
- * │ (supabase/drafts/cluster.sql): a non-owner who forced the live source    │
+ * │ (supabase/migrations/0013_cluster.sql): a non-owner who forced the live source    │
  * │ would read zero rows and every command insert would be refused.                   │
  * └───────────────────────────────────────────────────────────────────────────────────┘
  */

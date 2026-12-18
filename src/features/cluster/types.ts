@@ -1,7 +1,7 @@
 /**
  * Cluster data shapes: the rows the page reads.
  *
- * They are the column names of the cluster_* tables in supabase/drafts/cluster.sql,
+ * They are the column names of the cluster_* tables in supabase/migrations/0013_cluster.sql,
  * so a live source maps rows 1:1.
  */
 
