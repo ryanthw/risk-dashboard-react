@@ -1,8 +1,10 @@
 /**
  * The live_snapshot row (supabase/migrations/0014_live_snapshot.sql), parsed.
  *
- * Pure: the hook in useLiveMarks.ts does the reading and the timing.
+ * Free of React and of the browser client: the page's hook (useLiveMarks.ts) and
+ * the Refresh live tier (refreshTier.ts) both build on it.
  */
+import type { SupabaseClient } from "@supabase/supabase-js";
 
 export type FeedState = "live" | "stale" | "down" | "closed";
 export type Session = "pre" | "regular" | "post" | "closed";
@@ -128,4 +130,11 @@ export function toLiveMarks(row: LiveSnapshotRow | null, now: number): LiveMarks
 /** Real time when the level is the broker's real-time code. */
 export function isRealtime(feedLevel: string | null): boolean {
   return feedLevel === "api" || feedLevel === "realtime";
+}
+
+/** The row, or null if there is none the caller may read. */
+export async function readLiveSnapshot(client: SupabaseClient): Promise<LiveSnapshotRow | null> {
+  const { data, error } = await client.from("live_snapshot").select("*").maybeSingle();
+  if (error) return null;
+  return (data as LiveSnapshotRow | null) ?? null;
 }

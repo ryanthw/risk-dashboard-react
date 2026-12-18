@@ -80,7 +80,7 @@ export interface Trade {
 }
 
 /** How a position's live `iv` was last resolved. See functions/position-iv. */
-export type IvSource = "entry" | "contract" | "atm_skew" | "last_good";
+export type IvSource = "entry" | "contract" | "atm_skew" | "last_good" | "live";
 
 /**
  * How a position ended. Defined here rather than in engine/cashFlow because

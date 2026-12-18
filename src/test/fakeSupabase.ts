@@ -1,24 +1,45 @@
 /**
  * A Supabase client for tests that records what it was asked for. Every query on a
  * table resolves to `tables[name]` (an array, or [] when absent); maybeSingle and
- * single to its first row. Realtime channels and edge functions are recorded too.
+ * single to its first row. Writes, Realtime channels and edge functions are
+ * recorded too; `functions` answers edge-function calls by name.
  */
 export interface FakeCalls {
   from: string[];
   channel: string[];
-  invoke: string[];
+  invoke: { name: string; body: unknown }[];
   rpc: string[];
+  writes: { table: string; op: "update" | "insert" | "upsert" | "delete"; value: unknown; eq: unknown[] }[];
 }
 
-export function fakeSupabase(tables: Record<string, unknown[]>) {
-  const calls: FakeCalls = { from: [], channel: [], invoke: [], rpc: [] };
+type FnHandler = (body: any) => unknown; // eslint-disable-line @typescript-eslint/no-explicit-any
+
+export function fakeSupabase(
+  tables: Record<string, unknown[]>,
+  functions: Record<string, FnHandler> = {},
+) {
+  const calls: FakeCalls = { from: [], channel: [], invoke: [], rpc: [], writes: [] };
 
   const query = (table: string): unknown => {
     const rows = () => tables[table] ?? [];
+    let write: FakeCalls["writes"][number] | null = null;
     const q: unknown = new Proxy(
       {},
       {
         get(_t, prop) {
+          if (prop === "update" || prop === "insert" || prop === "upsert" || prop === "delete") {
+            return (value?: unknown) => {
+              write = { table, op: prop, value, eq: [] };
+              calls.writes.push(write);
+              return q;
+            };
+          }
+          if (prop === "eq") {
+            return (...args: unknown[]) => {
+              write?.eq.push(args);
+              return q;
+            };
+          }
           if (prop === "then") {
             return (res: (v: unknown) => unknown, rej: (e: unknown) => unknown) =>
               Promise.resolve({ data: rows(), error: null }).then(res, rej);
@@ -53,9 +74,10 @@ export function fakeSupabase(tables: Record<string, unknown[]>) {
       return Promise.resolve({ data: null, error: null });
     },
     functions: {
-      invoke(name: string) {
-        calls.invoke.push(name);
-        return Promise.resolve({ data: null, error: null });
+      invoke(name: string, opts?: { body?: unknown }) {
+        calls.invoke.push({ name, body: opts?.body });
+        const h = functions[name];
+        return Promise.resolve({ data: h ? h(opts?.body) : null, error: null });
       },
     },
   };

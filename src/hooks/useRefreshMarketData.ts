@@ -1,8 +1,9 @@
 import { useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/lib/supabase";
-import { refreshPortfolio } from "@/lib/refreshPortfolio";
+import { liveSummary, refreshPortfolio } from "@/lib/refreshPortfolio";
 import { useAuth } from "@/store/auth";
+import { useIsOwner } from "@/live/gate";
 import type { Portfolio, Trade } from "@/types";
 import { toast } from "@/components/ui/toast";
 
@@ -19,14 +20,29 @@ export function useRefreshMarketData(portfolio: Portfolio | undefined, trades: T
   const [refreshing, setRefreshing] = useState(false);
   const qc = useQueryClient();
   const { user } = useAuth();
+  // The live tier is the owner's only; everyone else runs exactly the old path.
+  const owner = useIsOwner();
 
   const refresh = async () => {
     if (!portfolio || !user) return;
     setRefreshing(true);
     try {
-      const report = await refreshPortfolio(supabase, user.id, portfolio, trades);
+      const report = await refreshPortfolio(supabase, user.id, portfolio, trades, {
+        liveTier: owner,
+      });
       await qc.invalidateQueries({ queryKey: ["trades", portfolio.id] });
       await qc.invalidateQueries({ queryKey: ["snapshots", portfolio.id] });
+
+      const tiers = liveSummary(report);
+      if (tiers != null) {
+        const snapNote = report.snapshotLogged ? "Snapshot logged" : "Snapshot already logged today";
+        const gaps =
+          report.rejected.length + report.failed.length + report.iv.held.length > 0 ||
+          report.iv.failedGroups.includes("*");
+        if (gaps) toast.error("Refreshed with gaps", `${snapNote} · ${tiers}`);
+        else toast.success("Market data refreshed", `${snapNote} · ${tiers}`);
+        return;
+      }
 
       if (report.rejected.length > 0) {
         const worst = report.rejected[0];
